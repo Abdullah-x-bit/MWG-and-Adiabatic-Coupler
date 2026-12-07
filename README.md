@@ -14,7 +14,7 @@ Luo et al. [1], built on a 220 nm SOI platform with air cladding.
 | Multimode waveguide grating (MWG) | Reflects input TM0 and converts it to backward TE1 (Bloch mode hybridization in a mini-stopband). TE0 passes through. | Lumerical FDTD |
 | Adiabatic coupler (AC) | Converts the backward TE1 into forward TE0 at the cross (CRO) port. | Lumerical MODE (EME) |
 
-Full write-up: [`docs/Final_Report.pdf`](docs/Final_Report.pdf)
+Full write-up: [`docs/Final_Report.pdf`](/Final_Report.pdf)
 
 ## Repository layout
 
