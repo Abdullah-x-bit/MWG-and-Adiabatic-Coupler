@@ -1,0 +1,22 @@
+# Lumerical simulation files and results (large, regenerable)
+*.fsp
+*.lms
+*.lms~
+*.ldf
+*.mat
+*.log
+*.fsp.bak
+*_p0.log
+*_p0.fsp
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# LaTeX build files (if you add the report source later)
+*.aux
+*.toc
+*.out
+*.synctex.gz

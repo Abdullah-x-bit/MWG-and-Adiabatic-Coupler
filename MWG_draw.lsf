@@ -1,0 +1,114 @@
+# =============================================================================
+# MWG_draw.lsf  (v4 final)
+#
+# Coordinate system:
+#   Z = propagation direction
+#   X = lateral width (corrugation in x)
+#   Y = vertical (Si centered at y=0)
+#
+# Layout:
+#   z = -2000 nm : PML edge
+#   z ~ -1700 nm : PML inner boundary
+#   z = -1200 nm : R_backward monitor (500 nm clear of PML)
+#   z = -700  nm : source
+#   z = 0        : grating start
+#   z = 8280  nm : grating end
+#   z = 8780  nm : T_forward monitor
+#   z = 10280 nm : far PML edge
+# =============================================================================
+
+switchtolayout;
+deleteall;
+
+mat_Si   = "Si (Silicon) - Palik";
+mat_SiO2 = "SiO2 (Glass) - Palik";
+
+# ── Design parameters ────────────────────────────────────────────────────────
+Lambda   = 414e-9;
+dw       = 100e-9;
+W2       = 900e-9;
+ff       = 0.5;
+N        = 50;
+t_Si     = 220e-9;
+t_BOX    = 2000e-9;
+
+# Derived
+W_tooth   = W2 + dw;
+W_trench  = W2 - dw;
+L_tooth   = ff * Lambda;
+L_trench  = (1 - ff) * Lambda;
+L_grating = N * Lambda;
+
+# ── Y centering — Si centered at y=0 ────────────────────────────────────────
+y_Si_min  = -t_Si/2;        # -110 nm
+y_Si_max  =  t_Si/2;        # +110 nm
+y_BOX_min = y_Si_min - t_BOX;
+y_BOX_max = y_Si_min;
+
+# ── Padding (extended for PML clearance) ────────────────────────────────────
+pad_z     = 2000e-9;     
+pad_x     = 600e-9;
+pad_y_top = 1000e-9;
+pad_y_bot = 200e-9;
+
+# Simulation domain
+sim_xmin = -(W_tooth/2 + pad_x);
+sim_xmax =  (W_tooth/2 + pad_x);
+sim_ymin = y_BOX_min - pad_y_bot;
+sim_ymax = y_Si_max + pad_y_top;
+sim_zmin = -pad_z;                      # = -2000 nm
+sim_zmax = L_grating + pad_z;           # = +10280 nm
+
+# ── BOX layer ─────────────────────────────────────────────────────────────────
+addrect;
+set("name",     "BOX");
+set("material", mat_SiO2);
+set("x min", sim_xmin); set("x max", sim_xmax);
+set("y min", y_BOX_min); set("y max", y_BOX_max);
+set("z min", sim_zmin);  set("z max", sim_zmax);
+set("override mesh order from material database", 1);
+set("mesh order", 3);
+
+# ── Input waveguide stub (extends from sim_zmin to grating start) ───────────
+addrect;
+set("name",     "wg_input");
+set("material", mat_Si);
+set("x min", -W2/2);     set("x max",  W2/2);
+set("y min",  y_Si_min); set("y max",  y_Si_max);
+set("z min",  sim_zmin); set("z max",  0);
+set("override mesh order from material database", 1);
+set("mesh order", 2);
+
+# ── Output waveguide stub ────────────────────────────────────────────────────
+addrect;
+set("name",     "wg_output");
+set("material", mat_Si);
+set("x min", -W2/2);     set("x max",  W2/2);
+set("y min",  y_Si_min); set("y max",  y_Si_max);
+set("z min",  L_grating); set("z max", sim_zmax);
+set("override mesh order from material database", 1);
+set("mesh order", 2);
+
+# ── Grating teeth and trenches ───────────────────────────────────────────────
+for (n = 0; n < N; n = n + 1) {
+
+    z0 = n * Lambda;
+
+    addrect;
+    set("name",     "tooth_" + num2str(n));
+    set("material", mat_Si);
+    set("x min", -W_tooth/2);   set("x max",  W_tooth/2);
+    set("y min",  y_Si_min);    set("y max",  y_Si_max);
+    set("z min",  z0);          set("z max",  z0 + L_tooth);
+    set("override mesh order from material database", 1);
+    set("mesh order", 2);
+
+    addrect;
+    set("name",     "trench_" + num2str(n));
+    set("material", mat_Si);
+    set("x min", -W_trench/2);    set("x max",  W_trench/2);
+    set("y min",  y_Si_min);      set("y max",  y_Si_max);
+    set("z min",  z0 + L_tooth);  set("z max",  z0 + Lambda);
+    set("override mesh order from material database", 1);
+    set("mesh order", 2);
+}

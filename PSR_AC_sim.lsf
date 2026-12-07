@@ -1,0 +1,44 @@
+####################################################################
+#
+#  PSR_AC_sim.lsf
+#  Run EME and propagation sweep for AC section of MWG-based PSR
+#
+#  Reference:
+#    Luo et al., Crystals 2021, 11, 1170.
+#    Section 3, Figure 8(a) — EME propagation sweep of L1
+#    spot_size_converter.lsf — exact run/sweep pattern
+#
+####################################################################
+
+# ════════════════════════════════════════════════════════════════
+# 1.  RUN — compute all cell modes
+# ════════════════════════════════════════════════════════════════
+save("PSR_AC");
+run;
+
+# ════════════════════════════════════════════════════════════════
+# 2.  PROPAGATION SWEEP — Figure 8(a), Luo et al. 2021
+#     Exact order from spot_size_converter.lsf lines 159-168
+# ════════════════════════════════════════════════════════════════
+setemeanalysis("source port", "port 2");   # inject TE1 at MWG side
+setemeanalysis("Propagation sweep", 1);
+setemeanalysis("parameter", "group span 2");
+setemeanalysis("start",    10e-6);
+setemeanalysis("stop",     350e-6);
+setemeanalysis("interval", 7e-6);
+
+emesweep;
+
+S = getemesweep("S");
+
+# ════════════════════════════════════════════════════════════════
+# 3.  FIELD PROFILE — Figure 8(b), Luo et al. 2021
+#     Reset to nominal L1=160um then propagate
+# ════════════════════════════════════════════════════════════════
+switchtolayout;
+run;
+setemeanalysis("source port", "port 1");
+setemeanalysis("source mode",  1);
+emepropagate;
+
+save("PSR_AC");

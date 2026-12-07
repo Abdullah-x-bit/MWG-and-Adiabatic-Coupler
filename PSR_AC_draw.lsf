@@ -1,0 +1,221 @@
+####################################################################
+#
+#  PSR_AC_draw.lsf
+#  Draw the Adiabatic Coupler (AC) geometry for the MWG-based PSR
+#
+#  Reference:
+#    Luo et al., "Polarization Splitter-Rotator Based on Multimode
+#    Waveguide Grating," Crystals 2021, 11, 1170.
+#    https://doi.org/10.3390/cryst11101170
+#    Section 3, Figure 1b
+#
+#  Coordinate system — follows paper Figure 1b:
+#    x  — propagation axis
+#          x = 0   : CRO port side  (LEFT  in Figure 1b)
+#          x = L1  : MWG side       (RIGHT in Figure 1b)
+#    y  — lateral (wafer-plane), top WG centred at y = 0
+#    z  — vertical (wafer-normal), Si from z = 0 to z = t_Si
+#
+#  TOP waveguide (through bus, centred at y = 0):
+#    x = 0  (CRO side) : width = W2 = 900 nm   WIDE  — couples to MWG
+#    x = L1 (MWG side) : width = W1 = 700 nm   NARROW — single-mode input
+#    tapers WIDE -> NARROW going CRO -> MWG  (left to right in Fig.1b)
+#
+#  BOTTOM waveguide (CRO arm):
+#    x = 0  (CRO side) : width = W3 = 400 nm   WIDE  — CRO output port
+#    x = L1 (MWG side) : width = W4 = 100 nm   NARROW tip — near MWG
+#    tapers WIDE -> NARROW going CRO -> MWG  (left to right in Fig.1b)
+#
+#  KEY POINT from Figure 1b:
+#    Both waveguides narrow in the SAME direction (toward MWG, x=L1).
+#    Both WIDE ends are at x=0 (CRO side, left).
+#    Both NARROW tips are at x=L1 (MWG side, right).
+#    The gap G is measured from the right edge of the bottom WG
+#    to the left edge of the top WG — constant along x.
+#
+####################################################################
+new(1); redrawoff;
+
+
+# ════════════════════════════════════════════════════════════════
+# 1.  DESIGN PARAMETERS
+
+W1    = 700e-9;    # top WG width at x=L1 (MWG, narrow end)     [m]
+W2    = 900e-9;    # top WG width at x=0  (CRO, wide  end)      [m]
+W3    = 400e-9;    # bot WG width at x=0  (CRO, wide  end)      [m]
+W4    = 100e-9;    # bot WG width at x=L1 (MWG, narrow tip)     [m]
+G     = 120e-9;    # gap: right edge of bot WG to left edge of
+                   #      top WG, constant along x               [m]
+L1    = 160e-6;    # AC length                                   [m]
+t_Si  = 220e-9;    # Si layer thickness                         [m]
+t_BOX = 2000e-9;   # buried oxide thickness                     [m]
+
+# ════════════════════════════════════════════════════════════════
+# 2.  DERIVED EDGE POSITIONS
+#
+#  Top WG centred at y=0, symmetric taper:
+#    x=0  (wide,  W2=900nm): left=-450nm, right=+450nm
+#    x=L1 (narrow,W1=700nm): left=-350nm, right=+350nm
+#
+#  Bottom WG — right edge = top left edge - G:
+#    x=0  : bot_right = -450 - 120 = -570 nm
+#    x=L1 : bot_right = -350 - 120 = -470 nm
+#    (bot_right shifts RIGHT as x increases because top WG narrows)
+#
+#  Bottom WG left edge:
+#    x=0  : bot_left = -570 - 400 = -970 nm  (W3=400nm)
+#    x=L1 : bot_left = -470 - 100 = -570 nm  (W4=100nm)
+#
+# ════════════════════════════════════════════════════════════════
+
+# top waveguide edges
+top_left_x0   = -W2/2;     # -450 nm
+top_right_x0  =  W2/2;     # +450 nm
+top_left_xL1  = -W1/2;     # -350 nm
+top_right_xL1 =  W1/2;     # +350 nm
+
+# bottom waveguide edges
+bot_right_x0  = top_left_x0  - G;      # -570 nm
+bot_right_xL1 = top_left_xL1 - G;      # -470 nm
+bot_left_x0   = bot_right_x0  - W3;    # -970 nm
+bot_left_xL1  = bot_right_xL1 - W4;    # -570 nm
+
+# ════════════════════════════════════════════════════════════════
+# 3.  SIMULATION DOMAIN
+# ════════════════════════════════════════════════════════════════
+y_margin     = 1e-6;
+z_margin     = 500e-9;
+
+y_min_domain = bot_left_x0  - y_margin;    # -1970 nm
+y_max_domain = top_right_x0 + y_margin;    # +1450 nm
+y_span_domain = y_max_domain - y_min_domain;
+
+z_min_domain = -z_margin;
+z_max_domain =  t_Si + z_margin;
+
+# ════════════════════════════════════════════════════════════════
+# 4.  MATERIALS
+# ════════════════════════════════════════════════════════════════
+mat_Si   = "Si (Silicon) - Palik";
+mat_SiO2 = "SiO2 (Glass) - Palik";
+
+# ════════════════════════════════════════════════════════════════
+# 5.  LAYER STACK
+# ════════════════════════════════════════════════════════════════
+
+# Buried Oxide
+addrect; set("name", "BOX");
+set("material", mat_SiO2);
+set("x min", 0);        set("x max", L1);
+set("y min", y_min_domain - 1e-6);
+set("y max", y_max_domain + 1e-6);
+set("z min", -t_BOX);   set("z max", 0);
+set("override mesh order from material database", 1);
+set("mesh order", 3);
+set("alpha", 0.1);
+
+# Air Cladding (n=1 — set as background index in EME)
+addrect; set("name", "Clad");
+set("material", "<Object defined dielectric>");
+set("index", 1.0);
+set("override mesh order from material database", 1);
+set("mesh order", 3);
+set("x min", 0);        set("x max", L1);
+set("y min", y_min_domain - 1e-6);
+set("y max", y_max_domain + 1e-6);
+set("z min", 0);        set("z max", t_Si + 1e-6);
+set("alpha", 0.03);
+
+# ════════════════════════════════════════════════════════════════
+# 6.  TOP WAVEGUIDE — trapezoidal polygon in x-y plane
+#
+#  Vertices counter-clockwise (x, y):
+#    P1: x=0,  y=top_left_x0   = (0,   -450nm)  bottom-left  (CRO wide)
+#    P2: x=L1, y=top_left_xL1  = (L1,  -350nm)  bottom-right (MWG narrow)
+#    P3: x=L1, y=top_right_xL1 = (L1,  +350nm)  top-right    (MWG narrow)
+#    P4: x=0,  y=top_right_x0  = (0,   +450nm)  top-left     (CRO wide)
+#
+#  The left edge moves from -450nm to -350nm (shifts right/inward).
+#  The right edge moves from +450nm to +350nm (shifts left/inward).
+#  Net result: centred symmetric taper, wide at CRO, narrow at MWG.
+# ════════════════════════════════════════════════════════════════
+V_top = matrix(4, 2);
+V_top(1, 1:2) = [0,   top_left_x0  ];
+V_top(2, 1:2) = [L1,  top_left_xL1 ];
+V_top(3, 1:2) = [L1,  top_right_xL1];
+V_top(4, 1:2) = [0,   top_right_x0 ];
+
+addpoly;
+set("name",     "top_wg");
+set("material", mat_Si);
+set("x", 0);  set("y", 0);
+set("z min",  0);
+set("z max",  t_Si);
+set("vertices", V_top);
+
+# ════════════════════════════════════════════════════════════════
+# 7.  BOTTOM WAVEGUIDE — trapezoidal polygon in x-y plane
+#
+#  Vertices counter-clockwise (x, y):
+#    P1: x=0,  y=bot_left_x0   = (0,   -970nm)  bottom-left  (CRO wide)
+#    P2: x=L1, y=bot_left_xL1  = (L1,  -570nm)  bottom-right (MWG narrow tip)
+#    P3: x=L1, y=bot_right_xL1 = (L1,  -470nm)  top-right    (MWG narrow tip)
+#    P4: x=0,  y=bot_right_x0  = (0,   -570nm)  top-left     (CRO wide)
+#
+#  Width at x=0  : -570 - (-970) = 400 nm = W3  [CRO output, wide]
+#  Width at x=L1 : -470 - (-570) = 100 nm = W4  [MWG side, narrow tip]
+#
+#  The whole bottom WG shifts rightward (toward y=0) as x increases
+#  because the top WG left edge (which sets the gap reference) also
+#  shifts rightward as the top WG narrows symmetrically.
+# ════════════════════════════════════════════════════════════════
+V_bot = matrix(4, 2);
+V_bot(1, 1:2) = [0,   bot_left_x0  ];
+V_bot(2, 1:2) = [L1,  bot_left_xL1 ];
+V_bot(3, 1:2) = [L1,  bot_right_xL1];
+V_bot(4, 1:2) = [0,   bot_right_x0 ];
+
+addpoly;
+set("name",     "bot_wg");
+set("material", mat_Si);
+set("x", 0);  set("y", 0);
+set("z min",  0);
+set("z max",  t_Si);
+set("vertices", V_bot);
+
+# ════════════════════════════════════════════════════════════════
+# 8.  GEOMETRY VERIFICATION
+# ════════════════════════════════════════════════════════════════
+?"";
+?"=== PSR_AC_draw — Geometry Check (Luo et al. 2021, Fig.1b) ===";
+?"";
+?"x=0  = CRO side (LEFT  in Fig.1b) — wide ends";
+?"x=L1 = MWG side (RIGHT in Fig.1b) — narrow tips";
+?"Both waveguides narrow from LEFT (CRO) to RIGHT (MWG)";
+?"";
+?"Top waveguide (centred at y=0):";
+?"  x=0   W2=" + num2str(W2*1e9) + "nm : left=" + num2str(top_left_x0*1e9,  "%7.1f")
+        + "nm  right=" + num2str(top_right_x0*1e9,  "%7.1f") + "nm";
+?"  x=L1  W1=" + num2str(W1*1e9) + "nm : left=" + num2str(top_left_xL1*1e9, "%7.1f")
+        + "nm  right=" + num2str(top_right_xL1*1e9, "%7.1f") + "nm";
+?"";
+?"Bottom waveguide:";
+?"  x=0   W3=" + num2str(W3*1e9) + "nm : left=" + num2str(bot_left_x0*1e9,   "%7.1f")
+        + "nm  right=" + num2str(bot_right_x0*1e9,   "%7.1f") + "nm";
+?"  x=L1  W4=" + num2str(W4*1e9) + "nm : left=" + num2str(bot_left_xL1*1e9,  "%7.1f")
+        + "nm  right=" + num2str(bot_right_xL1*1e9,  "%7.1f") + "nm";
+?"";
+?"Gap G = " + num2str(G*1e9) + " nm — must be constant:";
+?"  at x=0  : top_left - bot_right = "
+    + num2str((top_left_x0  - bot_right_x0 )*1e9, "%7.1f") + " nm";
+?"  at x=L1 : top_left - bot_right = "
+    + num2str((top_left_xL1 - bot_right_xL1)*1e9, "%7.1f") + " nm";
+?"";
+?"Domain y : [" + num2str(y_min_domain*1e9,"%8.1f") + " nm, "
+                + num2str(y_max_domain*1e9,"%8.1f") + " nm]";
+?"Domain z : [" + num2str(z_min_domain*1e9,"%8.1f") + " nm, "
+                + num2str(z_max_domain*1e9,"%8.1f") + " nm]";
+?"L1 = " + num2str(L1*1e6) + " um";
+?"";
+
+save("PSR_AC_draw");

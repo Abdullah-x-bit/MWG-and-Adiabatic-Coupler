@@ -1,0 +1,160 @@
+# =============================================================================
+# MWG_run_TM0.lsf  (v7 final)
+#
+# TM0 input simulation — saves to MWG_TM0.fsp
+#
+# Layout:
+#   z=-2000 nm: PML edge
+#   z=-1200 nm: R_backward monitor (500 nm clearance from PML)
+#   z=-700  nm: source
+#   z=0       : grating start
+#   z=8280  nm: grating end
+#   z=8780  nm: T_forward monitor
+# =============================================================================
+
+newproject;
+switchtolayout;
+MWG_draw;
+
+# ── Simulation parameters ────────────────────────────────────────────────────
+lambda_start = 1.46e-6;
+lambda_stop  = 1.58e-6;
+freq_pts     = 500;
+sim_time     = 800e-15;
+autoshutoff  = 1e-5;
+
+# ── Z positions (R monitor BEFORE source for true reflection capture) ────────
+z_R_mon  = -1200e-9;
+z_source = -700e-9;
+z_T_mon  = L_grating + 500e-9;
+
+src_x_span = 3e-6;
+src_y_span = 3e-6;
+
+# ── Global monitor settings ───────────────────────────────────────────────────
+setglobalmonitor("use source limits",      0);
+setglobalmonitor("use wavelength spacing", 1);
+setglobalmonitor("minimum wavelength",     lambda_start);
+setglobalmonitor("maximum wavelength",     lambda_stop);
+setglobalmonitor("frequency points",       freq_pts);
+
+# ── FDTD region ───────────────────────────────────────────────────────────────
+addfdtd;
+set("dimension",        "3D");
+set("simulation time",  sim_time);
+set("auto shutoff min", autoshutoff);
+set("index", 1.0);
+set("x min", sim_xmin);  set("x max", sim_xmax);
+set("y min", sim_ymin);  set("y max", sim_ymax);
+set("z min", sim_zmin);  set("z max", sim_zmax);
+set("x min bc", "PML");  set("x max bc", "PML");
+set("y min bc", "PML");  set("y max bc", "PML");
+set("z min bc", "PML");  set("z max bc", "PML");
+set("pml layers", 12);
+set("pml kappa",  2);
+set("mesh accuracy", 2);
+
+# ── Mesh override (covers from before R monitor to after grating) ────────────
+addmesh;
+set("name", "mesh_grating");
+set("x min", -(W_tooth/2 + 50e-9));  set("x max", (W_tooth/2 + 50e-9));
+set("y min", y_Si_min - 50e-9);      set("y max", y_Si_max + 50e-9);
+set("z min", -1500e-9);              set("z max", L_grating + 200e-9);
+set("override x mesh", 1);  set("dx", 20e-9);
+set("override y mesh", 1);  set("dy", 20e-9);
+set("override z mesh", 1);  set("dz", 20e-9);
+
+# ── Power monitor: forward transmission ─────────────────────────────────────
+addpower;
+set("name", "T_forward");  set("monitor type", "2D Z-normal");
+set("z", z_T_mon);
+set("x", 0);  set("x span", src_x_span);
+set("y", 0);  set("y span", src_y_span);
+set("override global monitor settings", 1);
+set("use source limits", 0);  set("use wavelength spacing", 1);
+set("minimum wavelength", lambda_start);
+set("maximum wavelength", lambda_stop);
+set("frequency points", freq_pts);
+
+# ── Power monitor: backward reflection (BEFORE source, clear of PML) ────────
+addpower;
+set("name", "R_backward");  set("monitor type", "2D Z-normal");
+set("z", z_R_mon);
+set("x", 0);  set("x span", src_x_span);
+set("y", 0);  set("y span", src_y_span);
+set("override global monitor settings", 1);
+set("use source limits", 0);  set("use wavelength spacing", 1);
+set("minimum wavelength", lambda_start);
+set("maximum wavelength", lambda_stop);
+set("frequency points", freq_pts);
+
+# ── Mode expansion: TM0 forward (main result) ────────────────────────────────
+addmodeexpansion;
+set("name", "expand_T");  set("monitor type", "2D Z-normal");
+set("z", z_T_mon);
+set("x", 0);  set("x span", src_x_span);
+set("y", 0);  set("y span", src_y_span);
+setexpansion("T_forward", "T_forward");
+set("mode selection", "fundamental TM mode");
+
+# ── Mode expansion: TE forward (leakage) ─────────────────────────────────────
+addmodeexpansion;
+set("name", "expand_T_TE");  set("monitor type", "2D Z-normal");
+set("z", z_T_mon);
+set("x", 0);  set("x span", src_x_span);
+set("y", 0);  set("y span", src_y_span);
+setexpansion("T_forward", "T_forward");
+set("mode selection", "fundamental TE mode");
+
+# ── Mode expansion: TM0 backward (residual reflection) ──────────────────────
+addmodeexpansion;
+set("name", "expand_R");  set("monitor type", "2D Z-normal");
+set("z", z_R_mon);
+set("x", 0);  set("x span", src_x_span);
+set("y", 0);  set("y span", src_y_span);
+setexpansion("R_backward", "R_backward");
+set("mode selection", "fundamental TM mode");
+
+# ── Mode expansion: TE backward (THE polarization conversion: TM0 -> TE1) ───
+addmodeexpansion;
+set("name", "expand_R_TE");  set("monitor type", "2D Z-normal");
+set("z", z_R_mon);
+set("x", 0);  set("x span", src_x_span);
+set("y", 0);  set("y span", src_y_span);
+setexpansion("R_backward", "R_backward");
+set("mode selection", "fundamental TE mode");
+
+# ── Profile monitor for field propagation visualization (paper Fig 3 b/c/d/e/f) ──
+addprofile;
+set("name", "field_xz");
+set("monitor type", "2D Y-normal");
+set("y", 0);
+set("x", 0);          set("x span", 2e-6);
+set("z min", -1500e-9);
+set("z max", L_grating + 800e-9);
+set("override global monitor settings", 1);
+set("use source limits", 0);
+set("use wavelength spacing", 1);
+set("minimum wavelength", lambda_start);
+set("maximum wavelength", lambda_stop);
+set("frequency points", 50);
+
+# ── TM0 mode source ───────────────────────────────────────────────────────────
+addmode;
+set("name",             "source_TM0");
+set("injection axis",   "z-axis");
+set("direction",        "forward");
+set("z",                z_source);
+set("x",                0);  set("x span", src_x_span);
+set("y",                0);  set("y span", src_y_span);
+set("wavelength start", lambda_start);
+set("wavelength stop",  lambda_stop);
+set("mode selection",   "fundamental TM mode");
+updatesourcemode;
+
+# ── Save and run ──────────────────────────────────────────────────────────────
+?"";
+?"=== Saving and running TM0 simulation ===";
+save("MWG_TM0.fsp");
+run;
+save("MWG_TM0.fsp");

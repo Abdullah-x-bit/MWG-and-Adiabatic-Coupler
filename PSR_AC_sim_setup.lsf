@@ -1,0 +1,151 @@
+####################################################################
+#
+#  PSR_AC_sim_setup.lsf
+#  Add and configure the EME solver, ports, mesh override,
+#  and field monitors for the AC section of the MWG-based PSR.
+#
+#  Calls PSR_AC_draw.lsf first — self-contained, no dependencies.
+#
+#  Reference:
+#    Luo et al., Crystals 2021, 11, 1170.
+#    Section 3 — EME method, Figure 8(a)
+#    spot_size_converter.lsf — EME setup style used in this project
+#
+####################################################################
+
+# ════════════════════════════════════════════════════════════════
+# 1.  DRAW GEOMETRY FIRST
+# ════════════════════════════════════════════════════════════════
+PSR_AC_draw;
+
+# ════════════════════════════════════════════════════════════════
+# 2.  SIMULATION PARAMETERS
+# ════════════════════════════════════════════════════════════════
+wavelength    = 1.546e-6;   # Luo et al. 2021, p.7             [m]
+N_modes       = 12;         # modes per cell: TE0, TE1, TM0 + margin
+L_uniform     = 1e-6;       # length of each uniform end cell   [m]
+N_taper_cells = 30;         # cells in taper group
+
+span_g1 = L_uniform;               # 1 um
+span_g2 = L1 - 2*L_uniform;        # 158 um
+span_g3 = L_uniform;               # 1 um
+
+# ════════════════════════════════════════════════════════════════
+# 3.  EME SOLVER
+#     spot_size_converter.lsf lines 94-110
+# ════════════════════════════════════════════════════════════════
+addeme;
+set("solver type",   "3D: X Prop");
+set("index",         1.0);
+set("wavelength",    wavelength);
+set("x min",         0);
+set("y min",         y_min_domain);
+set("y max",         y_max_domain);
+set("z min",         z_min_domain);
+set("z max",         z_max_domain);
+
+set("number of cell groups",              3);
+set("number of periodic groups",          0);
+set("cells",         [1;  N_taper_cells;  1]);
+set("group spans",   [span_g1; span_g2; span_g3]);
+set("subcell method",[0;  1;  0]);
+set("number of modes for all cell groups", N_modes);
+set("display cells",          1);
+set("energy conservation",    "make passive");
+
+
+
+# ════════════════════════════════════════════════════════════════
+# 4.  PORTS
+#     spot_size_converter.lsf lines 112-123
+#
+#  Port 1 — x=0 (CRO side, wide end)
+#    Centered on top WG (y=0, width W2=900nm)
+#    Mode selection: user select — pick TE1 (mode 2, neff=1.869)
+#    manually in GUI after run, or via script after run.
+#
+#  Port 2 — x=L1 (MWG side, narrow tips)
+#    Centered on bottom WG (y=-520nm, width W4=100nm)
+#    Mode selection: fundamental TE mode — TE0 of bottom WG
+# ════════════════════════════════════════════════════════════════
+z_port_ctr  = t_Si / 2;
+z_port_span = t_Si + 1e-6;
+# Port 1 — full domain at x=0, covers both WGs
+setnamed("EME::Ports::port_1", "y",      (y_min_domain + y_max_domain)/2);
+setnamed("EME::Ports::port_1", "y span", y_max_domain - y_min_domain);
+setnamed("EME::Ports::port_1", "z",      z_port_ctr);
+setnamed("EME::Ports::port_1", "z span", z_port_span);
+setnamed("EME::Ports::port_1", "mode selection", "user select");
+# Pick TE0 of bottom WG (W3=400nm) manually in GUI
+
+# Port 2 — centered on top WG at x=L1, width W1=700nm
+setnamed("EME::Ports::port_2", "y",      0);
+setnamed("EME::Ports::port_2", "y span", W1 + 1e-6);
+setnamed("EME::Ports::port_2", "z",      z_port_ctr);
+setnamed("EME::Ports::port_2", "z span", z_port_span);
+setnamed("EME::Ports::port_2", "mode selection", "user select");
+# Pick TE1 of top WG (W1=700nm, neff≈2.4) manually in GUI
+# ════════════════════════════════════════════════════════════════
+# 5.  MESH OVERRIDE
+#     spot_size_converter.lsf lines 126-132
+#     Refine mesh inside Si layer over both waveguides
+# ════════════════════════════════════════════════════════════════
+addmesh;
+set("x",      L1/2);     set("x span", L1);
+set("y",      (y_min_domain + y_max_domain)/2);
+set("y span", y_max_domain - y_min_domain);
+set("z",      t_Si/2);   set("z span", t_Si);
+set("set mesh multiplier", 1);
+set("y mesh multiplier",   3);
+set("z mesh multiplier",   3);
+
+# ════════════════════════════════════════════════════════════════
+# 6.  FIELD MONITORS
+#     spot_size_converter.lsf lines 135-146
+# ════════════════════════════════════════════════════════════════
+
+# Index monitor — verify geometry
+addemeindex;
+set("name",    "index_xy");
+set("x",       L1/2);   set("x span", L1);
+set("y",       (y_min_domain + y_max_domain)/2);
+set("y span",  y_max_domain - y_min_domain);
+set("z",       t_Si/2);
+
+# Top-view field profile — Figure 8(b), Luo et al. 2021
+addemeprofile;
+set("name",         "field_xy");
+set("monitor type", "2D Z-normal");
+set("x",            L1/2);   set("x span", L1);
+set("y",            (y_min_domain + y_max_domain)/2);
+set("y span",       y_max_domain - y_min_domain);
+set("z",            t_Si/2);
+
+# Cross-section at mid-point
+addemeprofile;
+set("name",         "field_yz_mid");
+set("monitor type", "2D X-normal");
+set("x",            L1/2);
+set("y",            (y_min_domain + y_max_domain)/2);
+set("y span",       y_max_domain - y_min_domain);
+set("z",            t_Si/2);
+set("z span",       t_Si + 1e-6);
+
+# ════════════════════════════════════════════════════════════════
+# 7.  VERIFICATION PRINT
+# ════════════════════════════════════════════════════════════════
+?"";
+?"=== PSR_AC_sim_setup — EME Configuration ===";
+?"Wavelength  : " + num2str(wavelength*1e9) + " nm";
+?"Background  : n = 1.0  (air cladding)";
+?"Modes/cell  : " + num2str(N_modes);
+?"Group 1 (uniform input) : " + num2str(span_g1*1e6) + " um, 1 cell,  subcell=none";
+?"Group 2 (taper region)  : " + num2str(span_g2*1e6) + " um, " + num2str(N_taper_cells) + " cells, subcell=CVCS";
+?"Group 3 (uniform output): " + num2str(span_g3*1e6) + " um, 1 cell,  subcell=none";
+?"Total L1    : " + num2str((span_g1+span_g2+span_g3)*1e6) + " um";
+?"Port 1 (x=0,  CRO, y=0)      : user select -> pick TE1 (mode 2, neff=1.869) in GUI";
+?"Port 2 (x=L1, MWG, y=-520nm) : fundamental TE mode (TE0 of bottom WG)";
+?"Boundary conditions: all Metal";
+?"";
+
+save("PSR_AC");
